@@ -26,28 +26,30 @@ import {
   GetFolder
 } from './lib/tools/index.js';
 
+import { ClipUrlTool } from './lib/tools/clip-url.js';
+
 // Parse command line arguments
 parseArgs();
 
 // Check for required environment variables
-const requiredEnvVars = ['JOPLIN_PORT', 'JOPLIN_TOKEN'];
-for (const envVar of requiredEnvVars) {
-  if (!process.env[envVar]) {
-    console.error(`Error: ${envVar} environment variable is required`);
-    process.exit(1);
-  }
+if (!process.env.JOPLIN_TOKEN) {
+  logger.warn('JOPLIN_TOKEN is not set. Please set it in your .env file. Tools will fail until token is configured.');
+}
+
+if (!process.env.JOPLIN_PORT) {
+  logger.warn('JOPLIN_PORT is not set. Defaulting to 41184.');
 }
 
 // Create the Joplin API client
 const apiClient = new JoplinAPIClient({
-  port: process.env.JOPLIN_PORT,
+  port: process.env.JOPLIN_PORT || 41184,
   token: process.env.JOPLIN_TOKEN
 });
 
 // Create the MCP server
 const server = new McpServer({
   name: 'joplin-mcp-server',
-  version: '1.0.0'
+  version: '1.1.0'
 });
 
 // Register the list_notebooks tool
@@ -269,6 +271,26 @@ server.tool(
   },
   {
     description: 'Get detailed information about a specific folder including contents summary and recent notes'
+  }
+);
+
+// Register the clip_from_url tool
+server.tool(
+  'clip_from_url',
+  { 
+    url: z.string(),
+    notebook_id: z.string().optional(),
+    tags: z.string().optional(),
+    title: z.string().optional()
+  },
+  async ({ url, notebook_id, tags, title }) => {
+    const result = await new ClipUrlTool(apiClient).call(url, notebook_id, tags, title);
+    return {
+      content: [{ type: 'text', text: result }]
+    };
+  },
+  {
+    description: 'Fetch a URL, convert its content to Markdown using Joplin\'s internal web clipper, and save it as a new note'
   }
 );
 
